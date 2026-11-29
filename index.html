@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Civic Complaint Sorter</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --navy: #17243d;
+      --blue: #2563eb;
+      --border: #dfe5ef;
+      --muted: #667085;
+      --surface: #ffffff;
+      --background: #f4f7fb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--background);
+      color: var(--navy);
+    }
+    header {
+      background: var(--navy);
+      color: white;
+      padding: 20px 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header h1 { margin: 0; font-size: 22px; }
+    main {
+      max-width: 1180px;
+      margin: 28px auto;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: 380px minmax(0, 1fr);
+      gap: 24px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 6px 18px rgba(23, 36, 61, 0.06);
+      padding: 20px;
+    }
+    form { display: grid; gap: 14px; }
+    label { display: grid; gap: 7px; font-size: 13px; font-weight: 700; }
+    input, textarea {
+      width: 100%;
+      border: 1px solid #cbd3e1;
+      border-radius: 8px;
+      padding: 11px 12px;
+      font: inherit;
+      color: var(--navy);
+    }
+    textarea { min-height: 130px; resize: vertical; }
+    .coordinates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button {
+      border: 0;
+      border-radius: 8px;
+      background: var(--blue);
+      color: white;
+      padding: 12px 16px;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.65; cursor: wait; }
+    .status { min-height: 21px; color: var(--muted); font-size: 13px; }
+    .tickets { min-width: 0; }
+    .tickets-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .tickets-header h2 { margin: 0; }
+    .ticket-list { display: grid; gap: 12px; }
+    .ticket {
+      border: 1px solid var(--border);
+      border-left: 5px solid #94a3b8;
+      border-radius: 9px;
+      padding: 15px;
+    }
+    .ticket.priority-Critical { border-left-color: #dc2626; }
+    .ticket.priority-High { border-left-color: #ea580c; }
+    .ticket.priority-Medium { border-left-color: #ca8a04; }
+    .ticket.priority-Low { border-left-color: #16a34a; }
+    .ticket-top { display: flex; justify-content: space-between; gap: 12px; }
+    .ticket-id { font-weight: 900; }
+    .badge {
+      border-radius: 999px;
+      background: #edf2fa;
+      padding: 5px 9px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .ticket p { margin: 9px 0 0; line-height: 1.45; }
+    .meta { color: var(--muted); font-size: 12px; margin-top: 8px; }
+    .empty { color: var(--muted); text-align: center; padding: 30px 10px; }
+    @media (max-width: 820px) {
+      main { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Civic Complaint Sorter</h1>
+    <div id="header-user" style="font-size:13px;color:#94a3b8;margin-left:auto;display:flex;align-items:center;gap:10px;">
+      <span id="header-name"></span>
+      <a href="/login" id="logout-btn"
+         style="color:#60a5fa;font-weight:700;text-decoration:none;border:1px solid #334d7a;border-radius:6px;padding:4px 10px;font-size:12px;">
+        Logout
+      </a>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Submit a complaint</h2>
+      <form id="complaint-form">
+        <label>Citizen name
+          <input id="citizen-name" name="citizen_name" required placeholder="Ananya R.">
+        </label>
+        <label>Complaint description
+          <textarea id="description" name="description" required placeholder="Describe the issue and its location"></textarea>
+        </label>
+        <div class="coordinates">
+          <label>Latitude
+            <input id="latitude" name="latitude" type="number" step="any" required value="17.4486">
+          </label>
+          <label>Longitude
+            <input id="longitude" name="longitude" type="number" step="any" required value="78.3908">
+          </label>
+        </div>
+        <button id="submit-button" type="submit">Classify &amp; route</button>
+        <div id="status" class="status" role="status"></div>
+      </form>
+    </section>
+
+    <section class="tickets card">
+      <div class="tickets-header">
+        <h2>Recent tickets</h2>
+        <button id="refresh-button" type="button" class="badge">Refresh</button>
+      </div>
+      <div id="ticket-list" class="ticket-list">
+        <div class="empty">Loading tickets...</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // ── Auth guard: redirect to /login if not logged in ──
+    const citizenName = sessionStorage.getItem("citizen_name");
+    if (!citizenName) {
+      window.location.replace("/login");
+    } else {
+      // Show logged-in name in header
+      const nameEl = document.getElementById("header-name");
+      if (nameEl) nameEl.textContent = "👤 " + citizenName;
+
+      // Pre-fill the citizen name field
+      const nameInput = document.getElementById("citizen-name");
+      if (nameInput) nameInput.value = citizenName;
+    }
+
+    // Logout: clear session then go to login
+    document.getElementById("logout-btn").addEventListener("click", (e) => {
+      e.preventDefault();
+      sessionStorage.clear();
+      window.location.href = "/login";
+    });
+
+    const form = document.getElementById("complaint-form");
+    const submitButton = document.getElementById("submit-button");
+    const refreshButton = document.getElementById("refresh-button");
+    const status = document.getElementById("status");
+    const ticketList = document.getElementById("ticket-list");
+
+    function escapeHtml(value) {
+      const element = document.createElement("div");
+      element.textContent = value == null ? "" : String(value);
+      return element.innerHTML;
+    }
+
+    function renderTickets(tickets) {
+      if (!tickets.length) {
+        ticketList.innerHTML = '<div class="empty">No tickets have been filed.</div>';
+        return;
+      }
+
+      ticketList.innerHTML = tickets.map((ticket) => `
+        <article class="ticket priority-${escapeHtml(ticket.priority)}">
+          <div class="ticket-top">
+            <span class="ticket-id">${escapeHtml(ticket.ticket_id)}</span>
+            <span class="badge">${escapeHtml(ticket.priority)} · ${ticket.estimated_sla_hours}h SLA</span>
+          </div>
+          <p><strong>${escapeHtml(ticket.department)}</strong> — ${escapeHtml(ticket.clean_summary)}</p>
+          <div class="meta">
+            ${escapeHtml(ticket.sub_category)} · ${escapeHtml(ticket.routed_to_unit)}
+            ${ticket.is_duplicate ? ` · Duplicate of ${escapeHtml(ticket.duplicate_of)}` : ""}
+          </div>
+        </article>
+      `).join("");
+    }
+
+    async function loadTickets() {
+      try {
+        const response = await fetch("/api/v1/tickets");
+        if (!response.ok) throw new Error(`Could not load tickets (${response.status})`);
+        renderTickets(await response.json());
+      } catch (error) {
+        ticketList.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
+      }
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      submitButton.disabled = true;
+      status.textContent = "Classifying complaint...";
+
+      const payload = {
+        citizen_name: document.getElementById("citizen-name").value.trim(),
+        description: document.getElementById("description").value.trim(),
+        latitude: Number(document.getElementById("latitude").value),
+        longitude: Number(document.getElementById("longitude").value)
+      };
+
+      try {
+        const response = await fetch("/api/v1/complaints/sort", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.detail ? JSON.stringify(body.detail) : `Request failed (${response.status})`);
+        }
+        const ticket = await response.json();
+        status.textContent = `Ticket ${ticket.ticket_id} routed to ${ticket.routed_to_unit}.`;
+        form.reset();
+        await loadTickets();
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+
+    refreshButton.addEventListener("click", loadTickets);
+    loadTickets();
+  </script>
+</body>
+</html>
